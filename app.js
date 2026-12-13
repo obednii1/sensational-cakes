@@ -28,11 +28,19 @@
     { id: "Garden slab", img: "img/ref-garden-slab.jpg",     cfg: { shape: "rectangle", tiers: 1, filling: "cheese",    decor: ["mastic", "berries"] } },
     { id: "Celebration", img: "img/ref-celebration.jpg",     cfg: { shape: "round",     tiers: 3, filling: "ganache",   decor: ["cream", "chocolate", "mastic"] } }
   ];
-  var STEPS = ["Shape", "Tiers", "Filling", "Decor", "Request"];
+  var STEPS = ["Size", "Shape", "Tiers", "Filling", "Decor", "Request"];
+  var SIZES = [
+    { id: "small", label: "Small", mul: 0.8, note: "Compact, for a few guests" }, { id: "medium", label: "Medium", mul: 1, note: "A good everyday size" },
+    { id: "large", label: "Large", mul: 1.3, note: "For bigger celebrations" }, { id: "xl", label: "Extra large", mul: 1.6, note: "For large parties" }
+  ];
+  var SIZE_DIMS = {
+    round: ['6"', '8"', '10"', '12"'], square: ['6"', '8"', '10"', '12"'],
+    rectangle: ['9 x 6"', '11 x 8"', '13 x 9"', '15 x 10"']
+  };
 
   var S = {
     step: 0, maxStep: 0, seen: [], customFilling: "", specialTiers: 0, specialOrder: false, closed: true, done: false,
-    shape: "round", tiersMode: "one", customTiers: 4,
+    shape: "round", size: "medium", customSize: "", tiersMode: "one", customTiers: 4,
     filling: "ganache", decor: ["cream"], refs: [], details: "", files: [],
     name: "", phone: "", date: "", notes: ""
   };
@@ -46,11 +54,18 @@
     return Math.max(1, Math.min(5, Math.round(Number(S.customTiers)) || 1));
   }
   function isSpecial() { return S.tiersMode === "custom" && S.specialTiers > 5 && S.specialOrder; }
-  function priceText() { return isSpecial() ? "Quoted after review" : money(price()); }
+  function isQuote() { return isSpecial() || S.size === "custom"; }
+  function priceText() { return isQuote() ? "To be quoted" : money(price()); }
+  function sizeMul() { var m = 1; SIZES.forEach(function (z) { if (z.id === S.size) m = z.mul; }); return m; }
+  function sizeLabel() {
+    if (S.size === "custom") return S.customSize.trim() ? "Own: " + S.customSize.trim() : "Own size (not described yet)";
+    var i = -1; SIZES.forEach(function (z, k) { if (z.id === S.size) i = k; });
+    return i < 0 ? "Medium" : SIZES[i].label + " (" + SIZE_DIMS[S.shape][i] + ")";
+  }
   function cfg() { return { shape: S.shape, tiers: tiersCount(), filling: S.filling, decor: S.decor }; }
   function shapeInfo() { return SHAPES.filter(function (s) { return s.id === S.shape; })[0]; }
   function price() {
-    var p = shapeInfo().base * tiersCount() * (tiersCount() > 1 ? 0.9 : 1);
+    var p = shapeInfo().base * tiersCount() * (tiersCount() > 1 ? 0.9 : 1) * sizeMul();
     p += FILLINGS[S.filling] ? FILLINGS[S.filling].price : (S.filling === "custom" ? 25 : 0);
     DECOR.forEach(function (d) { if (S.decor.indexOf(d.id) > -1) p += d.price; });
     return Math.round(p);
@@ -204,36 +219,58 @@
     "rectangle-4": "img/rectangle-4.jpg", "rectangle-5": "img/rectangle-5.jpg",
     "round-4": "img/round-4.jpg", "round-5": "img/round-5.jpg"
   };
+  function previewClass(ph) { return "preview" + (ph ? " photo" : "") + (ph && S.step === 0 ? " wide" : ""); }
   function previewPhoto() {
-    if (S.step === 2) {
+    if (S.step === 0) return '<img src="img/size-guide.jpg" alt="Plain white cakes in small, medium and large round, square and rectangle sizes"><span class="chip">Sizes are approximate</span>';
+    if (S.step === 3) {
       var f = FILLINGS[S.filling];
       if (f) return '<img src="' + f.img + '" alt="Cake slice with ' + esc(f.name) + '">';
       var src0 = PLAIN_PHOTOS[S.shape + "-" + tiersCount()];
       if (src0) return '<img src="' + src0 + '" alt="Cake with no set filling"><span class="chip">' + (S.filling === "custom" ? "Your own filling" : "No filling") + "</span>";
       return "";
     }
-    if (S.step <= 1) {
+    if (S.step <= 2) {
       var src = PLAIN_PHOTOS[S.shape + "-" + tiersCount()];
       if (src) return '<img src="' + src + '" alt="Plain buttercream cake, ' + esc(S.shape) + ', ' + tiersLabel() + '"><span class="chip">Plain buttercream example</span>';
     }
     return "";
   }
   function previewBlock() {
-    var ph = previewPhoto(); return '<div><div class="preview' + (ph ? " photo" : "") + '" id="preview">' + (ph || cakeSVG(cfg(), "p")) + "</div></div>";
+    var ph = previewPhoto();
+    return '<div class="side"><div class="cake-card"><div class="' + previewClass(ph) + '" id="preview">' + (ph || cakeSVG(cfg(), "p")) + "</div>" +
+      '<h3 class="live-title">Your cake so far</h3><dl class="live-rows" id="liveRows">' + liveRows() + "</dl></div></div>";
+  }
+  function liveRows() {
+    var rows = [["Size", sizeLabel()], ["Shape", shapeInfo().label], ["Tiers", isSpecial() ? "Special order: " + S.specialTiers + " tiers" : String(tiersCount())], ["Filling", fillingLabel()]];
+    return rows.map(function (r) { return "<dt>" + r[0] + "</dt><dd>" + esc(r[1]) + "</dd>"; }).join("");
   }
 
   function viewShape() {
-    var opts = SHAPES.map(function (s) { return optRadio("shape", s.id, S.shape === s.id, '<span class="opt-center">' + s.label + "</span>"); }).join("");
-    return '<div class="layout"><div><h3 class="col-title">Choose Cake Shape</h3><div class="opts">' + opts + "</div></div>" + previewBlock() + "</div>";
+    var si = -1; SIZES.forEach(function (z, k) { if (z.id === S.size) si = k; });
+    var opts = SHAPES.map(function (s) {
+      var sub = si > -1 ? "<small>" + SIZES[si].label + ": about " + SIZE_DIMS[s.id][si] + "</small>" : "";
+      return optRadio("shape", s.id, S.shape === s.id, '<span class="opt-text"><span>' + s.label + "</span>" + sub + "</span>");
+    }).join("");
+    return '<div class="layout"><div><h3 class="col-title">Choose your shape</h3><p class="step-sub">Pick the shape. The size you chose is shown for each one.</p><div class="opts">' + opts + "</div></div>" + previewBlock() + "</div>";
   }
   function specialLabelText() { return "Special order: I want " + S.specialTiers + " tiers"; }
   function viewTiers() {
-    var modes = [["one", "One"], ["two", "Two"], ["three", "Three"]];
+    var modes = [["one", "1"], ["two", "2"], ["three", "3"]];
     var opts = modes.map(function (m) { return optRadio("tiers", m[0], S.tiersMode === m[0], '<span class="opt-center">' + m[1] + "</span>"); }).join("");
-    opts += optRadio("tiers", "custom", S.tiersMode === "custom", '<span class="opt-center" style="text-align:left">Type your number</span>',
-      '<input class="num" id="customTiers" type="number" min="1" max="5" value="' + S.customTiers + '" aria-label="Number of tiers, 1 to 5"' + (S.tiersMode === "custom" ? "" : " hidden") + ">");
-    return '<div class="layout"><div><h3 class="col-title">Choose Tier Number</h3><div class="opts">' + opts + '</div><p class="tier-note' + (S.specialTiers > 5 ? " warn" : "") + '" id="tierNote" role="status">' + (S.specialTiers > 5 ? TIER_WARN : TIER_OK) + '</p>' +
+    opts += optRadio("tiers", "custom", S.tiersMode === "custom", '<span class="opt-center">Other</span>');
+    var row = '<div class="custom-row" id="customRow"' + (S.tiersMode === "custom" ? "" : " hidden") + '><label for="customTiers">Type your number</label>' +
+      '<input class="num" id="customTiers" type="number" min="1" max="5" value="' + S.customTiers + '" aria-label="Number of tiers, 1 to 5"></div>';
+    return '<div class="layout"><div><h3 class="col-title">How many tiers?</h3><p class="step-sub">Pick up to 5. Need more? Choose Other.</p><div class="opts chips">' + opts + "</div>" + row +
+      '<p class="tier-note' + (S.specialTiers > 5 ? " warn" : "") + '" id="tierNote" role="status">' + (S.specialTiers > 5 ? TIER_WARN : TIER_OK) + '</p>' +
       '<label class="special-opt" id="specialOpt"' + (S.specialTiers > 5 ? "" : " hidden") + '><input type="checkbox" id="specialOrder"' + (S.specialOrder ? " checked" : "") + '><span id="specialLabel">' + specialLabelText() + '</span></label></div>' + previewBlock() + "</div>";
+  }
+  function viewSize() {
+    var opts = SIZES.map(function (z, i) {
+      return optRadio("size", z.id, S.size === z.id, '<span class="opt-text"><span>' + z.label + "</span><small>" + z.note + "</small></span>");
+    }).join("");
+    opts += optRadio("size", "custom", S.size === "custom", '<span class="opt-text"><span>Other size</span><small>Tell us what you need</small></span>');
+    var row = '<div class="custom-row" id="sizeRow"' + (S.size === "custom" ? "" : " hidden") + '><input class="txt" id="customSize" placeholder="e.g. 12 inch, for 40 guests" aria-label="Describe the size you need" value="' + esc(S.customSize) + '"></div>';
+    return '<div class="layout"><div><h3 class="col-title">Choose your size</h3><p class="step-sub">Start with the size. Next you pick the shape, and the price updates as you go.</p><div class="opts two">' + opts + "</div>" + row + '<p class="tier-note">Sizes apply to the bottom tier and are approximate. Not sure? Pick Other and tell us how many guests. We confirm the final size and price with you.</p></div>' + previewBlock() + "</div>";
   }
   function fillingLabel() {
     if (S.filling === "custom") return S.customFilling.trim() ? "Own: " + S.customFilling.trim() : "Own filling (not described yet)";
@@ -242,12 +279,12 @@
   function viewFilling2() {
     var opts = Object.keys(FILLINGS).map(function (k) {
       var f = FILLINGS[k];
-      return '<label class="opt"><input type="checkbox" name="filling" value="' + k + '"' + (S.filling === k ? " checked" : "") + '><span class="dot"></span><span class="opt-text"><span>' + f.name +
+      return '<label class="opt opt-card"><input type="checkbox" name="filling" value="' + k + '"' + (S.filling === k ? " checked" : "") + '><span class="dot"></span><img src="' + f.img + '" alt=""><span class="opt-text"><span>' + f.name +
         '</span><button type="button" class="desc-link" data-action="desc" aria-expanded="false">Review description</button><small class="desc-body" hidden>' + f.long + "</small></span></label>";
     }).join("");
-    opts += '<label class="opt opt-custom"><input type="checkbox" name="filling" value="custom"' + (S.filling === "custom" ? " checked" : "") + '><span class="dot"></span><span class="opt-text"><span>My own filling</span><small>Describe what you have in mind</small>' +
+    opts += '<label class="opt opt-card opt-custom"><input type="checkbox" name="filling" value="custom"' + (S.filling === "custom" ? " checked" : "") + '><span class="dot"></span><span class="opt-text"><span>My own filling</span><small>Describe what you have in mind</small>' +
       '<textarea id="customFilling" rows="2" placeholder="e.g. Passion fruit curd with coconut cream" aria-label="Describe your own filling"' + (S.filling === "custom" ? "" : " hidden") + ">" + esc(S.customFilling) + "</textarea></span></label>";
-    return '<div class="layout wide-left"><div><h3 class="col-title">Choose Cake Filling</h3><div class="opts two">' + opts + '</div><p class="preview-note">Tap a selected filling again to remove it.</p></div>' + previewBlock() + "</div>";
+    return '<div class="layout"><div><h3 class="col-title">Choose your filling</h3><p class="step-sub">Tap a card to select it. Tap again to remove it.</p><div class="opts cards">' + opts + '</div></div>' + previewBlock() + "</div>";
   }
   function viewDecor() {
     var opts = DECOR.map(function (d) {
@@ -266,6 +303,7 @@
   }
   function summaryRows() {
     return [
+      ["Size", sizeLabel()],
       ["Shape", shapeInfo().label],
       ["Tiers", isSpecial() ? "Special order: " + S.specialTiers + " tiers" : String(tiersCount())],
       ["Filling", fillingLabel()],
@@ -276,7 +314,7 @@
   }
   function viewRequest() {
     var rows = summaryRows().map(function (r) { return "<dt>" + r[0] + "</dt><dd>" + esc(r[1]) + "</dd>"; }).join("");
-    return '<div class="layout"><div><h3 class="col-title">Your details</h3><div class="form">' +
+    return '<div class="layout req"><div><h3 class="col-title">Your details</h3><div class="form">' +
       '<div class="field"><label for="name">Full name</label><input id="name" autocomplete="name" placeholder="e.g. Ama Mensah" value="' + esc(S.name) + '"><div class="err" id="err-name" role="alert"></div></div>' +
       '<div class="field"><label for="phone">Phone or WhatsApp</label><input id="phone" type="tel" autocomplete="tel" placeholder="e.g. 024 000 0000" value="' + esc(S.phone) + '"><div class="err" id="err-phone" role="alert"></div></div>' +
       '<div class="field"><label for="date">Pickup date</label><input id="date" type="date" min="' + todayStr() + '" value="' + esc(S.date) + '"></div>' +
@@ -295,7 +333,7 @@
     return lines.join("\n");
   }
   function viewDone() {
-    return '<div class="done"><h3 class="col-title" style="font-size:26px">Your request is ready</h3>' +
+    return '<div class="done"><h3 class="col-title">Your request is ready</h3>' +
       "<p>This demo has no server, so nothing has been sent yet. Copy the request and send it to Sensational Cakes by WhatsApp, SMS or email.</p>" +
       '<pre id="reqText"></pre><div class="toast" id="toast" role="status"></div>' +
       '<div class="btns" style="margin-left:0"><button type="button" class="btn ghost" data-action="restart">Start over</button><button type="button" class="btn primary" data-action="copy">Copy request</button></div></div>';
@@ -316,15 +354,17 @@
     if (so) { so.hidden = !sp; document.getElementById("specialLabel").textContent = specialLabelText(); document.getElementById("specialOrder").checked = S.specialOrder; }
   }
   function viewHome() {
-    return '<section class="home" aria-labelledby="homeTitle"><div class="home-copy">' +
-      '<p class="eyebrow">Custom cakes</p><h1 id="homeTitle">Sensational Cakes</h1>' +
-      '<p class="lead">Design your own cake in five steps: shape, tiers, filling and decor.</p>' +
-      '<button type="button" class="btn primary big" data-action="open">Order Cake</button>' +
-      '<p class="home-note">Takes about two minutes.</p></div>' +
-      '<div class="home-photos">' +
-      '<img class="hp-main" src="img/ref-celebration.jpg" alt="Three-tier cake with chocolate drip, berries and sugar flowers">' +
-      '<img src="img/ref-blossom-tiers.jpg" alt="Two-tier pink cake with sugar flowers">' +
-      '<img src="img/ref-berry-drip.jpg" alt="Chocolate drip cake with strawberries and blueberries"></div></section>';
+    var steps = STEPS.map(function (n, i) { return '<li><b>0' + (i + 1) + "</b>" + n + "</li>"; }).join('<li class="rule" aria-hidden="true"></li>');
+    return '<div class="topbar"><div class="brand">Sensational Cakes</div></div>' +
+      '<section class="home" aria-labelledby="homeTitle"><div class="home-copy">' +
+      '<p class="eyebrow">Custom cakes, baked to order</p><h1 id="homeTitle">Design a cake that feels like <em>your</em> day.</h1>' +
+      '<p class="lead">Pick the shape, tiers, size and filling, add the decor you love, and send your request. We do the rest.</p>' +
+      '<div class="home-actions"><button type="button" class="btn primary big" data-action="open">Order Cake <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>' +
+      '<p class="home-note">Takes about two minutes. No account needed.</p></div>' +
+      '<div class="home-visual"><div class="arch"><img src="img/ref-celebration.jpg" alt="Three-tier cake with chocolate drip, berries and sugar flowers"></div>' +
+      '<div class="orb"><img src="img/ref-berry-drip.jpg" alt="Chocolate drip cake with strawberries and blueberries"></div>' +
+      '<div class="float-chip"><img src="img/fill-red-velvet.jpg" alt=""><span>Filling<strong>Red Velvet</strong></span></div></div></section>' +
+      '<ol class="steps-strip" aria-label="The steps">' + steps + "</ol>";
   }
   function bestReference() {
     var t = tiersCount(), found = null;
@@ -353,23 +393,25 @@
     if (S.closed) { app.innerHTML = viewHome(); return; }
     var body;
     if (S.done) body = viewDone();
-    else body = [viewShape, viewTiers, viewFilling2, viewDecor, viewRequest][S.step]();
+    else body = [viewSize, viewShape, viewTiers, viewFilling2, viewDecor, viewRequest][S.step]();
 
     var tabs = STEPS.map(function (n, i) {
       var isCur = !S.done && i === S.step, isDone = S.done || (!!S.seen[i] && i !== S.step);
-      return '<button type="button" class="tab" data-action="tab" data-i="' + i + '"' + (isCur ? ' aria-current="step"' : "") + ">" +
-        (isDone ? '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6.5l2.5 2.5L10 3.5"/></svg>' : "") + n + "</button>";
+      return '<button type="button" class="tab' + (isDone ? " is-done" : "") + '" data-action="tab" data-i="' + i + '" aria-label="Step ' + (i + 1) + ": " + n + '"' + (isCur ? ' aria-current="step"' : "") + '><span class="node">' +
+        (isDone ? '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6.5l2.5 2.5L10 3.5"/></svg>' : (i + 1)) + '</span><span class="tlabel">' + n + "</span></button>";
     }).join("");
 
     var foot = "";
     if (!S.done) {
       foot = '<div class="foot"><div class="estimate">Estimated price<strong id="price">' + priceText() + '</strong></div><div class="btns">' +
         (S.step > 0 ? '<button type="button" class="btn ghost" data-action="back">Back</button>' : "") +
-        '<button type="button" class="btn primary" data-action="next">' + (S.step === 4 ? "Finish" : "Next step") + "</button></div></div>";
+        '<button type="button" class="btn primary" data-action="next">' + (S.step === STEPS.length - 1 ? "Finish" : "Next step") + "</button></div></div>";
     }
-    app.innerHTML = '<section class="modal" aria-labelledby="mTitle"><div class="modal-head"><h2 id="mTitle" tabindex="-1">Order Cake</h2>' +
-      '<button type="button" class="icon-btn" data-action="close" aria-label="Close"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12"/></svg></button></div>' +
-      '<nav class="tabs" aria-label="Order steps">' + tabs + "</nav><div id=\"body\">" + body + "</div>" + foot + "</section>";
+    var count = S.done ? "Done" : "Step " + (S.step + 1) + " of " + STEPS.length;
+    app.innerHTML = '<div class="topbar"><div class="brand">Sensational Cakes</div><div class="top-right"><span class="step-count">' + count + '</span>' +
+      '<button type="button" class="icon-btn" data-action="close" aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>' +
+      '<section class="flow" aria-labelledby="mTitle"><h2 id="mTitle" class="sr" tabindex="-1">Order Cake</h2>' +
+      '<nav class="stepper" aria-label="Order steps">' + tabs + '</nav><div class="step" id="body">' + body + "</div>" + foot + "</section>";
     if (S.done) document.getElementById("reqText").textContent = requestText();
     if (focusHeading) document.getElementById("mTitle").focus({ preventScroll: true });
   }
@@ -377,10 +419,12 @@
   function updatePreview() {
     var el = document.getElementById("preview");
     if (el) {
-      if (el.classList.contains("preview")) { var ph = previewPhoto(); el.className = "preview" + (ph ? " photo" : ""); el.innerHTML = ph || cakeSVG(cfg(), "p"); }
-      else if (S.step === 2) el.innerHTML = sliceSVG(S.filling, cfg(), "p");
-      else el.innerHTML = cakeSVG(cfg(), S.step === 4 ? "s" : "p");
+      if (el.classList.contains("preview")) { var ph = previewPhoto(); el.className = previewClass(ph); el.innerHTML = ph || cakeSVG(cfg(), "p"); }
+      else if (S.step === 3) el.innerHTML = sliceSVG(S.filling, cfg(), "p");
+      else el.innerHTML = cakeSVG(cfg(), S.step === 5 ? "s" : "p");
     }
+    var lr = document.getElementById("liveRows");
+    if (lr) lr.innerHTML = liveRows();
     var pr = document.getElementById("price");
     if (pr) pr.textContent = priceText();
   }
@@ -393,7 +437,7 @@
     if (!t) return;
     var a = t.getAttribute("data-action");
     if (a === "next") {
-      if (S.step === 4) { finish(); return; }
+      if (S.step === STEPS.length - 1) { finish(); return; }
       go(S.step + 1);
     } else if (a === "back") go(S.step - 1);
     else if (a === "tab") { S.done = false; go(Number(t.getAttribute("data-i"))); }
@@ -413,10 +457,15 @@
   app.addEventListener("change", function (e) {
     var t = e.target;
     if (t.name === "shape") S.shape = t.value;
+    else if (t.name === "size") {
+      S.size = t.value;
+      var sr = document.getElementById("sizeRow");
+      if (sr) { sr.hidden = t.value !== "custom"; if (t.value === "custom") document.getElementById("customSize").focus(); }
+    }
     else if (t.name === "tiers") {
       S.tiersMode = t.value; S.specialTiers = 0; S.specialOrder = false; showTierNote();
-      var ct = document.getElementById("customTiers");
-      if (ct) { ct.hidden = t.value !== "custom"; if (t.value === "custom") ct.focus(); }
+      var cr = document.getElementById("customRow");
+      if (cr) { cr.hidden = t.value !== "custom"; if (t.value === "custom") document.getElementById("customTiers").focus(); }
     } else if (t.name === "filling") {
       var cf = document.getElementById("customFilling");
       if (t.checked) {
@@ -448,6 +497,7 @@
     }
     else if (t.id === "details") S.details = t.value;
     else if (t.id === "customFilling") S.customFilling = t.value;
+    else if (t.id === "customSize") { S.customSize = t.value; updatePreview(); }
     else if (t.id === "name") S.name = t.value;
     else if (t.id === "phone") S.phone = t.value;
     else if (t.id === "date") S.date = t.value;
