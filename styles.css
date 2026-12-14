@@ -320,4 +320,6 @@ textarea:focus-visible, .field input:focus-visible, .num:focus-visible { outline
 @media (min-width: 901px) and (max-height: 700px) {
   .preview.wide img { aspect-ratio: 16 / 10; object-position: center 62%; }
 }
+.inch { font-style: normal; font-weight: 600; color: var(--accent); margin-left: 4px; }
+.dims { opacity: .8; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

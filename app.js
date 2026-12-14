@@ -266,7 +266,7 @@
   }
   function viewSize() {
     var opts = SIZES.map(function (z, i) {
-      return optRadio("size", z.id, S.size === z.id, '<span class="opt-text"><span>' + z.label + "</span><small>" + z.note + "</small></span>");
+      return optRadio("size", z.id, S.size === z.id, '<span class="opt-text"><span>' + z.label + ' <em class="inch">' + SIZE_DIMS.round[i] + '</em></span><small>' + z.note + '</small></span>');
     }).join("");
     opts += optRadio("size", "custom", S.size === "custom", '<span class="opt-text"><span>Other size</span><small>Tell us what you need</small></span>');
     var row = '<div class="custom-row" id="sizeRow"' + (S.size === "custom" ? "" : " hidden") + '><input class="txt" id="customSize" placeholder="e.g. 12 inch, for 40 guests" aria-label="Describe the size you need" value="' + esc(S.customSize) + '"></div>';
