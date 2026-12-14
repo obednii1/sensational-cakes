@@ -322,4 +322,8 @@ textarea:focus-visible, .field input:focus-visible, .num:focus-visible { outline
 }
 .inch { font-style: normal; font-weight: 600; color: var(--accent); margin-left: 4px; }
 .dims { opacity: .8; }
+@media (max-width: 640px) {
+  .foot .estimate strong { white-space: nowrap; }
+  .foot .btns .btn { padding-left: 16px; padding-right: 16px; }
+}
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

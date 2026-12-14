@@ -39,7 +39,7 @@
   };
 
   var S = {
-    step: 0, maxStep: 0, seen: [], customFilling: "", specialTiers: 0, specialOrder: false, closed: true, done: false,
+    step: 0, maxStep: 0, seen: [], customFilling: "", specialTiers: 0, specialOrder: false, closed: true, done: false, confirming: false,
     shape: "round", size: "medium", customSize: "", tiersMode: "one", customTiers: 4,
     filling: "ganache", decor: ["cream"], refs: [], details: "", files: [],
     name: "", phone: "", date: "", notes: ""
@@ -332,8 +332,16 @@
     if (S.notes.trim()) lines.push("Notes: " + S.notes.trim());
     return lines.join("\n");
   }
+  function viewConfirm() {
+    var rows = summaryRows().concat([["Name", S.name.trim()], ["Phone", S.phone.trim()], ["Pickup date", S.date || "Not chosen"]]);
+    if (S.notes.trim()) rows.push(["Notes", S.notes.trim()]);
+    rows.push(["Estimated price", priceText()]);
+    var dl = rows.map(function (r) { return "<dt>" + r[0] + "</dt><dd>" + esc(r[1]) + "</dd>"; }).join("");
+    return '<div class="layout req"><div><h3 class="col-title">Confirm your order</h3><p class="step-sub">Check everything below. If something is wrong, choose Edit order. The final price is confirmed by Sensational Cakes.</p></div>' +
+      '<div class="summary">' + requestPhotos() + "<dl>" + dl + "</dl></div></div>";
+  }
   function viewDone() {
-    return '<div class="done"><h3 class="col-title">Your request is ready</h3>' +
+    return '<div class="done"><h3 class="col-title">Order confirmed</h3>' +
       "<p>This demo has no server, so nothing has been sent yet. Copy the request and send it to Sensational Cakes by WhatsApp, SMS or email.</p>" +
       '<pre id="reqText"></pre><div class="toast" id="toast" role="status"></div>' +
       '<div class="btns" style="margin-left:0"><button type="button" class="btn ghost" data-action="restart">Start over</button><button type="button" class="btn primary" data-action="copy">Copy request</button></div></div>';
@@ -393,21 +401,26 @@
     if (S.closed) { app.innerHTML = viewHome(); return; }
     var body;
     if (S.done) body = viewDone();
+    else if (S.confirming) body = viewConfirm();
     else body = [viewSize, viewShape, viewTiers, viewFilling2, viewDecor, viewRequest][S.step]();
 
     var tabs = STEPS.map(function (n, i) {
-      var isCur = !S.done && i === S.step, isDone = S.done || (!!S.seen[i] && i !== S.step);
+      var isCur = !S.done && !S.confirming && i === S.step, isDone = S.done || S.confirming || (!!S.seen[i] && i !== S.step);
       return '<button type="button" class="tab' + (isDone ? " is-done" : "") + '" data-action="tab" data-i="' + i + '" aria-label="Step ' + (i + 1) + ": " + n + '"' + (isCur ? ' aria-current="step"' : "") + '><span class="node">' +
         (isDone ? '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6.5l2.5 2.5L10 3.5"/></svg>' : (i + 1)) + '</span><span class="tlabel">' + n + "</span></button>";
     }).join("");
 
     var foot = "";
-    if (!S.done) {
+    if (S.confirming && !S.done) {
+      foot = '<div class="foot"><div class="estimate">Estimated price<strong id="price">' + priceText() + '</strong></div><div class="btns">' +
+        '<button type="button" class="btn ghost" data-action="edit">Edit order</button>' +
+        '<button type="button" class="btn primary" data-action="confirm">Confirm order</button></div></div>';
+    } else if (!S.done) {
       foot = '<div class="foot"><div class="estimate">Estimated price<strong id="price">' + priceText() + '</strong></div><div class="btns">' +
         (S.step > 0 ? '<button type="button" class="btn ghost" data-action="back">Back</button>' : "") +
-        '<button type="button" class="btn primary" data-action="next">' + (S.step === STEPS.length - 1 ? "Finish" : "Next step") + "</button></div></div>";
+        '<button type="button" class="btn primary" data-action="next">' + (S.step === STEPS.length - 1 ? "Review order" : "Next step") + "</button></div></div>";
     }
-    var count = S.done ? "Done" : "Step " + (S.step + 1) + " of " + STEPS.length;
+    var count = S.done ? "Done" : S.confirming ? "Confirm" : "Step " + (S.step + 1) + " of " + STEPS.length;
     app.innerHTML = '<div class="topbar"><div class="brand">Sensational Cakes</div><div class="top-right"><span class="step-count">' + count + '</span>' +
       '<button type="button" class="icon-btn" data-action="close" aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>' +
       '<section class="flow" aria-labelledby="mTitle"><h2 id="mTitle" class="sr" tabindex="-1">Order Cake</h2>' +
@@ -440,10 +453,12 @@
       if (S.step === STEPS.length - 1) { finish(); return; }
       go(S.step + 1);
     } else if (a === "back") go(S.step - 1);
-    else if (a === "tab") { S.done = false; go(Number(t.getAttribute("data-i"))); }
+    else if (a === "edit") { S.confirming = false; render(true); }
+    else if (a === "confirm") { S.confirming = false; S.done = true; render(true); }
+    else if (a === "tab") { S.done = false; S.confirming = false; go(Number(t.getAttribute("data-i"))); }
     else if (a === "close") { S.closed = true; render(); }
     else if (a === "open") { S.closed = false; render(true); }
-    else if (a === "restart") { S.done = false; S.step = 0; S.maxStep = 0; S.seen = []; S.name = S.phone = S.date = S.notes = ""; render(true); }
+    else if (a === "restart") { S.done = false; S.confirming = false; S.step = 0; S.maxStep = 0; S.seen = []; S.name = S.phone = S.date = S.notes = ""; render(true); }
     else if (a === "ref") {
       var id = t.getAttribute("data-ref"), idx = S.refs.indexOf(id);
       if (idx > -1) S.refs.splice(idx, 1); else S.refs.push(id);
@@ -510,7 +525,7 @@
     document.getElementById("err-phone").textContent = okPhone ? "" : "Enter a phone number with at least 9 digits.";
     if (!okName) { document.getElementById("name").focus(); return; }
     if (!okPhone) { document.getElementById("phone").focus(); return; }
-    S.done = true; render(true);
+    S.confirming = true; render(true);
   }
 
   function copyRequest() {
